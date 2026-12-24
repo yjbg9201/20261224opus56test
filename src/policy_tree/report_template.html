@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,.10); --wash: rgba(37,125,224,.10); --mark: #f6e6b8;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,.10); --wash: rgba(51,140,237,.18); --mark: #5a4a1c;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+  }
+}
+/* 紺色のパネルは、明暗どちらの表示でも暗い面なので、暗い面用の色を使う */
+.panel {
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page); color: var(--ink); line-height: 1.6;
+  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, "Noto Sans CJK JP", sans-serif;
+}
+header, .layout { max-width: 1500px; margin: 0 auto; padding: 0 24px; }
+header { padding-top: 24px; }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 17px; margin: 32px 0 4px; }
+.meta, .note { color: var(--ink-2); font-size: 13px; margin: 4px 0; }
+.warning { font-size: 14px; margin: 4px 0; }
+.layout { display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 24px; padding-bottom: 48px; }
+.position { position: sticky; top: 16px; align-self: start; padding-top: 16px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+button:focus-visible, tr:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+
+/* 盤面 */
+.board { background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 1px var(--ring); padding: 10px 12px; }
+.board svg { display: block; width: 100%; height: auto; }
+.hand { font-size: 14px; min-height: 1.6em; }
+.detail { font-size: 14px; margin: 12px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; }
+.detail dt { color: var(--ink-2); white-space: nowrap; }
+.detail dd { margin: 0; overflow-wrap: anywhere; }
+.detail code { font-size: 12px; user-select: all; }
+
+/* 推定進行ツリーのパネル */
+.panel {
+  background: #0c0c32; color: #f4f4f4; border-radius: 8px; margin-top: 16px; padding: 12px 20px 14px;
+  overflow-x: auto; font-size: 15px;
+}
+.panel h3 { font-size: 15px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+.columns { display: flex; gap: 44px; }
+.columns h4 { font-size: 15px; font-weight: 500; margin: 0; }
+.ranking { flex: none; white-space: nowrap; }
+.ranking ol { list-style: none; margin: 0; padding: 0; line-height: 26px; }
+.info { margin: 14px 0 0; font-size: 13px; color: #c9c9d6; }
+.info p { margin: 0; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--series); flex: none; }
+
+.tree { --row: 30px; --line: 2px; position: relative; }
+.node { display: flex; align-items: flex-start; }
+.cell { display: flex; align-items: center; height: var(--row); white-space: nowrap; }
+.cell::after { content: ""; flex: 1; min-width: 14px; height: var(--line); margin-left: 6px; background: currentColor; }
+.leaf > .cell::after { display: none; }
+.cell button, .cell span { border-radius: 4px; padding: 0 4px; }
+.score { font-weight: 600; margin-left: 4px; }
+.panel button:hover, .panel button[aria-pressed="true"] { background: #34346e; }
+.panel button:focus-visible { outline-color: #ffffff; }
+.branch { position: relative; padding-left: 26px; --gap: 0px; }
+.branch::before {
+  content: ""; position: absolute; left: 0; width: 22px; height: var(--line);
+  top: calc(var(--gap) + (var(--row) - var(--line)) / 2); background: currentColor;
+}
+.branch:not(:only-child)::after {
+  content: ""; position: absolute; left: 0; width: var(--line); top: 0; bottom: 0; background: currentColor;
+}
+.branch:first-child::after { top: calc((var(--row) - var(--line)) / 2); }
+.branch:last-child::after { bottom: auto; height: calc(var(--gap) + (var(--row) + var(--line)) / 2); }
+.tree > .node > .children > .branch + .branch { --gap: 12px; padding-top: 12px; }
+.ply { position: absolute; left: 0; top: var(--row); font-size: 13px; }
+
+/* 比較表 */
+.scroll { overflow-x: auto; background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 1px var(--ring); margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 6px 8px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--grid); }
+th { font-weight: 500; color: var(--ink-2); font-size: 13px; vertical-align: bottom; }
+th .swatch { margin-right: 6px; }
+tbody tr[data-node] { cursor: pointer; }
+tbody tr[data-node]:hover, tbody tr[aria-selected="true"] { background: var(--wash); }
+tfoot td { border-top: 1px solid var(--axis); border-bottom: 0; font-weight: 600; }
+tfoot tr + tr td { border-top: 0; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.middle { text-align: center; }
+.other { color: var(--ink-2); }
+.meter { display: grid; grid-template-columns: 50px minmax(32px, 1fr); align-items: center; gap: 8px; }
+tfoot .num { display: inline-block; min-width: 50px; }
+.bar { display: block; height: 6px; border-radius: 0 3px 3px 0; background: color-mix(in srgb, var(--series) 16%, transparent); }
+.bar i { display: block; height: 100%; border-radius: 0 3px 3px 0; background: var(--series); }
+.other .bar i { opacity: .55; }
+.balance { position: relative; display: block; min-width: 150px; height: 14px; }
+.balance::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--axis); }
+.balance i { position: absolute; top: 4px; height: 6px; background: var(--ink-2); }
+.balance .plus { left: 50%; border-radius: 0 3px 3px 0; }
+.balance .minus { right: 50%; border-radius: 3px 0 0 3px; }
+
+/* 列の多い候補手の表は、幅が足りなければ棒を省いて数値を優先する */
+@media (max-width: 1359px) {
+  .moves .meter { grid-template-columns: 50px; }
+  .moves .bar { display: none; }
+}
+@media (max-width: 1000px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .position { position: static; max-width: 400px; }
+}
+@media (max-width: 700px) {
+  .columns { flex-direction: column; gap: 12px; }
+}
+</style>
+</head>
+<body>
+<header>
+<h1>{{title}}</h1>
+{{header}}
+</header>
+<div class="layout">
+<aside class="position" aria-live="polite">
+<div class="board">
+<div class="hand" id="white-hand"></div>
+<div id="board"></div>
+<div class="hand" id="black-hand"></div>
+</div>
+<dl class="detail" id="detail"></dl>
+<p class="note">ツリーの指し手や表の行を選ぶと、その局面を表示します。</p>
+</aside>
+<main>
+{{panels}}
+{{tables}}
+</main>
+</div>
+<script type="application/json" id="positions">{{positions}}</script>
+<script>
+"use strict";
+const positions = JSON.parse(document.getElementById("positions").textContent);
+const PIECES = { P: "歩", L: "香", N: "桂", S: "銀", G: "金", B: "角", R: "飛", K: "玉",
+  "+P": "と", "+L": "杏", "+N": "圭", "+S": "全", "+B": "馬", "+R": "龍" };
+const DIGITS = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+const kanji = n => (n >= 10 ? "十" : "") + DIGITS[n % 10];
+const SIZE = 34, LEFT = 4, TOP = 18;
+
+function svg(name, attributes, text) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+const center = i => i * SIZE + SIZE / 2;
+// USI のマス（例: 7f）を、盤の左上を原点とする [列, 行] に直す
+const square = usi => [9 - Number(usi[0]), usi.charCodeAt(1) - 97];
+
+function drawBoard(position) {
+  const [ranks, , hands] = position.sfen.split(" ");
+  const root = svg("svg", { viewBox: `0 0 ${LEFT + SIZE * 9 + 18} ${TOP + SIZE * 9 + 4}`, role: "img",
+    "aria-label": `盤面 ${position.sfen}` });
+  const board = svg("g", { transform: `translate(${LEFT} ${TOP})` });
+  root.append(board);
+  const last = position.last;
+  if (last) {
+    const targets = last[1] === "*" ? [last.slice(2, 4)] : [last.slice(0, 2), last.slice(2, 4)];
+    targets.forEach((usi, i) => {
+      const [x, y] = square(usi);
+      board.append(svg("rect", { x: x * SIZE, y: y * SIZE, width: SIZE, height: SIZE, fill: "var(--mark)",
+        opacity: i === targets.length - 1 ? 1 : 0.45 }));
+    });
+  }
+  for (let i = 0; i <= 9; i++) {
+    const width = i % 9 ? 1 : 1.5;
+    board.append(svg("line", { x1: i * SIZE, x2: i * SIZE, y1: 0, y2: SIZE * 9, stroke: "var(--ink-2)", "stroke-width": width }));
+    board.append(svg("line", { y1: i * SIZE, y2: i * SIZE, x1: 0, x2: SIZE * 9, stroke: "var(--ink-2)", "stroke-width": width }));
+  }
+  const label = { "font-size": 11, fill: "var(--ink-2)", "text-anchor": "middle", "dominant-baseline": "central" };
+  for (let i = 0; i < 9; i++) {
+    board.append(svg("text", { ...label, x: center(i), y: -9 }, String(9 - i)));
+    board.append(svg("text", { ...label, x: SIZE * 9 + 10, y: center(i) }, DIGITS[i + 1]));
+  }
+  ranks.split("/").forEach((rank, y) => {
+    let x = 0;
+    for (const [token] of rank.matchAll(/\+?[A-Za-z]|\d/g)) {
+      if (/\d/.test(token)) { x += Number(token); continue; }
+      const white = token === token.toLowerCase();
+      board.append(svg("text", { x: center(x), y: center(y), "font-size": 23, fill: "var(--ink)",
+        "text-anchor": "middle", "dominant-baseline": "central",
+        ...(white && { transform: `rotate(180 ${center(x)} ${center(y)})` }) }, PIECES[token.toUpperCase()]));
+      x += 1;
+    }
+  });
+  document.getElementById("board").replaceChildren(root);
+  const inHand = { black: [], white: [] };
+  for (const [, count, piece] of hands.matchAll(/(\d*)([A-Za-z])/g)) {
+    const owner = piece === piece.toUpperCase() ? "black" : "white";
+    inHand[owner].push(PIECES[piece.toUpperCase()] + (count ? kanji(Number(count)) : ""));
+  }
+  document.getElementById("black-hand").textContent = "▲ " + (inHand.black.join(" ") || "持駒なし");
+  document.getElementById("white-hand").textContent = "△ " + (inHand.white.join(" ") || "持駒なし");
+}
+
+function select(key) {
+  const position = positions[key];
+  drawBoard(position);
+  const detail = document.getElementById("detail");
+  detail.replaceChildren();
+  for (const [name, value] of position.detail) {
+    const term = document.createElement("dt"), body = document.createElement("dd");
+    term.textContent = name;
+    if (name === "SFEN") {
+      const code = document.createElement("code");
+      code.textContent = value;
+      body.append(code);
+    } else body.textContent = value;
+    detail.append(term, body);
+  }
+  for (const element of document.querySelectorAll("[data-node]")) {
+    const selected = String(element.dataset.node === key);
+    element.setAttribute(element.tagName === "TR" ? "aria-selected" : "aria-pressed", selected);
+  }
+}
+
+for (const element of document.querySelectorAll("[data-node]")) {
+  element.addEventListener("click", () => select(element.dataset.node));
+  if (element.tagName === "TR") {
+    element.tabIndex = 0;
+    element.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(element.dataset.node); }
+    });
+  }
+}
+// 同じ深さの指し手の幅を揃え、分岐線の位置を縦にそろえる
+for (const tree of document.querySelectorAll(".tree")) {
+  const levels = new Map();
+  for (const cell of tree.querySelectorAll(".node:not(.leaf) > .cell")) {
+    const level = cell.dataset.level;
+    levels.set(level, [...(levels.get(level) || []), cell]);
+  }
+  for (const cells of levels.values()) {
+    const width = Math.max(...cells.map(cell => cell.offsetWidth));
+    for (const cell of cells) cell.style.width = `${width}px`;
+  }
+}
+select("");
+</script>
+</body>
+</html>

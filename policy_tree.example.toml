@@ -1,0 +1,35 @@
+# 設定例。policy_tree.toml という名前で作業フォルダに置くと、policy-tree analyze が自動で読み込む。
+# モデルやエンジンの場所は、このファイルのあるフォルダからの相対パスでも書ける。
+# Windows の絶対パスは 'C:\Gikou\probability.bin' のように一重引用符で囲む。
+
+[tree]
+depth = 2        # 深さ（手数）
+width = 2        # 分岐数。[3, 2] のように書くと、1手目から順に指定できる
+min_prob = 0.0   # 選択率がこの値（0〜1）に満たない手は展開しない
+top = 7          # 「推定選択率上位」に表示する手数
+
+[engine]
+path = "engine/YaneuraOu.exe"
+time = 1.0       # 1局面の思考時間（秒）。代わりに nodes = 1000000 または depth = 20 とも書ける
+scale = 600      # 評価値から勝率への換算 1/(1+exp(-評価値/scale))
+
+[engine.options] # setoption で送る設定（定跡は自動で無効にするので、書かなくてよい）
+Threads = 4
+USI_Hash = 1024
+
+# 比べたいモデルを [[policy]] で並べる。同じモデルを条件を変えて複数並べてもよい。
+[[policy]]
+path = "models/gikou/probability.bin"   # 同じフォルダに progress.bin も置く
+
+[[policy]]
+path = "models/model.onnx"
+# device = "cuda"       # onnxruntime-gpu があるとき（DirectML 版なら "directml"）
+# temperature = 1.0     # 選択率の温度（どのモデルでも指定できる。大きいほど差が小さくなる）
+
+[[policy]]
+name = "人間R1500"
+path = "models/v0.1.1"  # manifest.json と policy.safetensors のあるフォルダ
+black_rating = 1500     # 先手・後手のレーティング（将棋倶楽部24。両方書くか、両方省く）
+white_rating = 1500
+# black_time = 600      # 先手・後手の残り時間（秒）
+# white_time = 600

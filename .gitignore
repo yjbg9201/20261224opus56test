@@ -1,0 +1,18 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+dist/
+
+# policy-tree build-gikou の生成物
+src/policy_tree/native/gikou-policy
+src/policy_tree/native/gikou-policy.exe
+
+# モデル・評価関数・解析結果はリポジトリに入れない
+/models/
+/policy_tree.toml
+/reports/
+*.onnx
+*.bin
+*.safetensors
