@@ -7,15 +7,20 @@
 
 ## 読み込めるモデル
 
-| プロジェクト | 指定するもの | ほかに必要なもの |
-| --- | --- | --- |
-| 技巧（Gikou） | `probability.bin` | 同じフォルダに `progress.bin`。`params.bin` もあれば使う |
-| dlshogi（DeepLearningShogi） | `model.onnx`（方策の出力だけを使う） | なし |
-| shogi-human-policy | `manifest.json` と `policy.safetensors` のあるフォルダ | なし |
+| プロジェクト | 指定するもの |
+| --- | --- |
+| 技巧（Gikou） | `probability.bin` |
+| dlshogi（DeepLearningShogi） | `model.onnx`（方策の出力だけを使う） |
+| shogi-human-policy | `manifest.json` と `policy.safetensors` のあるフォルダ |
 
 技巧の実現確率ファイルは、配布物では `probability.bin` という名前です。`move_probability.bin` に改名していても読めます。
-重みを進行度で内分して使うモデルなので、`progress.bin` がないと計算できません。
-`params.bin` からは駒の価値だけを読みます。ない場合は、技巧2（v2.0.2）の配布物の値を使います。
+
+技巧のモデルは、序盤・中盤・終盤の重みを進行度に応じて混ぜて使います。
+同じフォルダに技巧の `progress.bin` があれば進行度の計算に使い、技巧と同じ選択率になります。
+なければ、盤上の駒の位置と持ち駒から進行度を近似します。
+技巧2の公式モデルで比べると、近似しても選択率が最大の手は94%の局面で一致し、その選択率の差は平均2ポイントでした。
+
+評価関数の `params.bin` は使いません。駒交換の損得を調べるのに必要な駒の価値だけ、技巧2の値を内蔵しています。
 
 ## 導入
 

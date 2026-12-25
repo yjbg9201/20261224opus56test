@@ -1,9 +1,7 @@
 """技巧（Gikou）の実現確率モデル（probability.bin）.
 
-選択率の計算には、実現確率の重みのほかに次の2つが必要になる。
-  - progress.bin: 進行度。重みは序盤・中盤・終盤の内分で持っている
-  - params.bin  : 駒の価値。駒交換の損得（SEE）を特徴に使う
-どちらも技巧の配布物では probability.bin と同じフォルダにあるので、既定ではそこから読む。
+必要なファイルは probability.bin だけ。重みは序盤・中盤・終盤の内分で持っているので進行度も必要になるが、
+技巧の進行度ファイル（progress.bin）がなければ近似式で求める。
 """
 
 from __future__ import annotations
@@ -24,7 +22,7 @@ WEIGHT_NAMES = ("probability.bin", "move_probability.bin")
 class GikouPolicy(Policy):
     kind = "gikou"
     default_name = "技巧"
-    options = frozenset({"progress", "params", "helper"})
+    options = frozenset({"progress", "helper"})
 
     def __init__(
         self,
@@ -33,9 +31,9 @@ class GikouPolicy(Policy):
         name: str | None = None,
         temperature: float = 1.0,
         progress: str | Path | None = None,
-        params: str | Path | None = None,
         helper: str | Path | None = None,
     ):
+        """progress: 進行度ファイル。省略すると path と同じフォルダの progress.bin を探す."""
         super().__init__(name=name, temperature=temperature)
         self._process: subprocess.Popen | None = None
         path = Path(path)
@@ -44,17 +42,11 @@ class GikouPolicy(Policy):
             raise PolicyError(
                 f"技巧の実現確率ファイル（{' または '.join(WEIGHT_NAMES)}）がありません: {path}"
             )
-        files = {"probability": weights, "progress": Path(progress or weights.with_name("progress.bin"))}
-        if not files["progress"].is_file():
-            raise PolicyError(
-                f"技巧の進行度ファイルがありません: {files['progress']}\n"
-                "実現確率の重みは進行度で内分されるため、progress.bin も必要です。"
-                f"{weights.name} と同じフォルダに置くか、設定の progress で場所を指定してください"
-            )
-        if params or weights.with_name("params.bin").is_file():
-            files["params"] = Path(params or weights.with_name("params.bin"))
+        files = {"probability": weights}
+        if progress or weights.with_name("progress.bin").is_file():
+            files["progress"] = Path(progress or weights.with_name("progress.bin"))
         else:
-            self.notes.append("params.bin が無いため、駒の価値は技巧2（v2.0.2）配布版の値を使用")
+            self.notes.append("進行度は近似値（同じフォルダに progress.bin を置くと、技巧と同じ値になる）")
         self._files = files
         self.source = str(weights)
 
@@ -92,7 +84,10 @@ class GikouPolicy(Policy):
         if not line:
             code = self._process.wait()
             self.close()
-            raise PolicyError(f"{self.name}: 補助プログラムが異常終了しました（終了コード {code}）")
+            raise PolicyError(
+                f"{self.name}: 補助プログラムが異常終了しました（終了コード {code}）\n"
+                "本ツールや技巧を更新した後なら、policy-tree build-gikou をやり直してください"
+            )
         reply = json.loads(line)
         error = reply.get("error")
         if error in ("open", "read", "size"):

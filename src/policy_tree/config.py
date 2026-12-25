@@ -27,7 +27,6 @@ _KEYS: dict[str, dict[str, type | tuple[type, ...]]] = {
         "temperature": _NUMBER,
         # 技巧
         "progress": str,
-        "params": str,
         "helper": str,
         # dlshogi、人間方策
         "device": str,
@@ -38,7 +37,7 @@ _KEYS: dict[str, dict[str, type | tuple[type, ...]]] = {
         "white_time": _NUMBER,
     },
 }
-_PATH_KEYS = ("path", "progress", "params", "helper")
+_PATH_KEYS = ("path", "progress", "helper")
 
 
 class ConfigError(ValueError):

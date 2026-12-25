@@ -7,6 +7,8 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -244,7 +246,6 @@ def test_dlshogi_errors(tmp_path, ort):
 
 GIKOU_SOURCE = Path(os.environ.get("GIKOU_SOURCE", Path(__file__).parents[2] / "Gikou"))
 # 下の合成重みを、技巧本体の MoveProbability::ComputeProbabilities() に与えて得た値（上位4手）。
-# GAMES[3] は、駒の価値（params.bin）を使う特徴を含む局面
 GIKOU_EXPECTED = {
     0: (30, {"2h3h": 0.1636315, "2h7h": 0.148096, "2h5h": 0.1286043, "2h1h": 0.1279979}),
     1: (36, {"2h2g": 0.2077295, "2h7h": 0.1735962, "2h5h": 0.0741589, "2h3h": 0.0719577}),
@@ -270,16 +271,37 @@ def gikou_files(tmp_path_factory):
     return directory
 
 
+# 進行度の近似式を使う場合の進行度と上位3手（C++ とは別に、Python で計算した値）
+GIKOU_APPROXIMATE = [
+    (0.0, {"2h7h": 0.3260229, "2h3h": 0.2223721, "2h1h": 0.1783873}),
+    (0.0, {"2h7h": 0.4562963, "2h2g": 0.3510401, "2h5h": 0.0535896}),
+    (0.048961, {"8b3b": 0.5295026, "8b7b": 0.142251, "8b9b": 0.1130439}),
+    (0.540598, {"7i8h": 0.0232893, "7i6h": 0.0226251, "1i1h": 0.0159546}),
+    (0.925202, {"N*2e": 0.0440075, "S*2b": 0.0259201, "S*4b": 0.0207687}),
+]
+
+
 def test_gikou_policy_matches_the_engine(gikou_helper, gikou_files):
     with load_policy(gikou_files, helper=gikou_helper) as policy:
-        assert (policy.kind, policy.name) == ("gikou", "技巧")
-        assert "駒の価値" in policy.notes[0]  # params.bin がないことを知らせる
+        assert (policy.kind, policy.name, policy.notes) == ("gikou", "技巧", [])
         results = policy.predict(GAMES)
     for game, result in zip(GAMES, results, strict=True):
         assert_distribution(policy, game, result)
     for index, (count, top) in GIKOU_EXPECTED.items():
         assert len(results[index]) == count
         assert dict(list(results[index].items())[:4]) == pytest.approx(top, rel=1e-5)
+
+
+@pytest.mark.parametrize("name", ["probability.bin", "move_probability.bin"])
+def test_gikou_policy_needs_only_the_probability_file(gikou_helper, gikou_files, tmp_path, name):
+    shutil.copy(gikou_files / "probability.bin", tmp_path / name)
+    with load_policy(tmp_path / name, helper=gikou_helper) as policy:
+        assert "進行度は近似値" in policy.notes[0]
+        for game, (progress, top) in zip(GAMES, GIKOU_APPROXIMATE, strict=True):
+            assert policy._request(game)["progress"] == pytest.approx(progress, abs=1e-6)
+            result = policy.predict([game])[0]
+            assert_distribution(policy, game, result)
+            assert dict(list(result.items())[:3]) == pytest.approx(top, rel=1e-4)
 
 
 def test_gikou_pawn_drop_mates_are_removed(gikou_helper, gikou_files):
@@ -304,14 +326,16 @@ def test_gikou_policy_uses_recent_moves(gikou_helper, gikou_files):
 def test_gikou_errors(tmp_path, gikou_helper, gikou_files):
     weights = tmp_path / "move_probability.bin"
     weights.write_bytes(b"\0" * 16)
-    with pytest.raises(PolicyError, match="progress.bin も必要"):
-        load_policy(weights, helper=gikou_helper)
     with pytest.raises(PolicyError, match="サイズが合いません（16 バイト"):
-        load_policy(weights, helper=gikou_helper, progress=gikou_files / "progress.bin")
-    with pytest.raises(PolicyError, match="params.bin: 読み込めません"):
-        load_policy(gikou_files, helper=gikou_helper, params=tmp_path / "params.bin")
+        load_policy(weights, helper=gikou_helper)
+    with pytest.raises(PolicyError, match="missing.bin: 読み込めません"):
+        load_policy(gikou_files, helper=gikou_helper, progress=tmp_path / "missing.bin")
+    with pytest.raises(PolicyError, match="move_probability.bin: サイズが合いません"):
+        load_policy(gikou_files, helper=gikou_helper, progress=weights)
     with pytest.raises(PolicyError, match="build-gikou"):
         load_policy(gikou_files, helper=tmp_path / "missing")
+    with pytest.raises(PolicyError, match="(?s)異常終了.*build-gikou"):
+        load_policy(gikou_files, helper=sys.executable)  # 版の合わない補助プログラムの代わり
     policy = load_policy(gikou_files, helper=gikou_helper)
     policy._process.kill()
     policy._process.wait()

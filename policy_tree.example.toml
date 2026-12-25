@@ -19,7 +19,7 @@ USI_Hash = 1024
 
 # 比べたいモデルを [[policy]] で並べる。同じモデルを条件を変えて複数並べてもよい。
 [[policy]]
-path = "models/gikou/probability.bin"   # 同じフォルダに progress.bin も置く
+path = "models/gikou/probability.bin"   # 同じフォルダに progress.bin があれば使う（なくてもよい）
 
 [[policy]]
 path = "models/model.onnx"
