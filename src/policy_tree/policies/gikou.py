@@ -74,7 +74,7 @@ class GikouPolicy(Policy):
         self._receive()
 
     def _infer(self, games: Sequence[Game]) -> list[dict[str, float]]:
-        return [self._request(game)["moves"] for game in games]
+        return [_without_pawn_drop_mates(game, self._request(game)["moves"]) for game in games]
 
     def _request(self, game: Game) -> dict:
         if self._process is None:
@@ -118,3 +118,12 @@ class GikouPolicy(Policy):
                 pass  # すでに終了している
             process.wait()
             process.stdout.close()
+
+
+def _without_pawn_drop_mates(game: Game, probabilities: dict[str, float]) -> dict[str, float]:
+    """打ち歩詰めの手を除く（技巧は指し手の生成では除かず、探索の中で反則負けとして扱っている）."""
+    legal = {u: p for u, p in probabilities.items() if not u.startswith("P*") or u in game.legal_moves}
+    if len(legal) == len(probabilities):
+        return probabilities
+    total = sum(legal.values())
+    return {usi: p / total for usi, p in legal.items()}

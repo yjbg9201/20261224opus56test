@@ -282,6 +282,16 @@ def test_gikou_policy_matches_the_engine(gikou_helper, gikou_files):
         assert dict(list(results[index].items())[:4]) == pytest.approx(top, rel=1e-5)
 
 
+def test_gikou_pawn_drop_mates_are_removed(gikou_helper, gikou_files):
+    # 技巧の指し手生成は打ち歩詰めを除かない（△４八歩打は、先手玉が詰むので反則）
+    game = Game.from_usi("ln2g1kn+B/4psg2/3p3p1/prp5P/5Pp1p/P1P1g4/1PSPPsN2/1BG6/LN2LKPrL w S3p 84")
+    with load_policy(gikou_files, helper=gikou_helper) as policy:
+        assert "P*4h" in policy._request(game)["moves"]
+        result = policy.predict([game])[0]
+    assert "P*4h" not in result
+    assert_distribution(policy, game, result)
+
+
 def test_gikou_policy_uses_recent_moves(gikou_helper, gikou_files):
     game = GAMES[1]
     without_history = Game(game.sfen)
